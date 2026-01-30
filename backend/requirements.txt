@@ -1,3 +1,5 @@
 fastapi
 uvicorn
 urllib3
+requests
+python-dotenv

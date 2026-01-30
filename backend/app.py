@@ -1,37 +1,47 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 import os
-import urllib3
-import json
+import requests
 
 app = FastAPI()
-http = urllib3.PoolManager()
 
-SERPAPI_KEY = os.getenv("SERPAPI_KEY")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 class Query(BaseModel):
     query: str
 
 @app.post("/chat")
-def chat(query: Query):
-    if not SERPAPI_KEY:
-        return {"answer": "SERPAPI key not configured."}
+def chat(q: Query):
+    if not OPENROUTER_API_KEY:
+        return {"answer": "OPENROUTER_API_KEY not set"}
 
-    url = (
-        "https://serpapi.com/search.json"
-        f"?q={query.query}"
-        f"&engine=google"
-        f"&api_key={SERPAPI_KEY}"
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://autochatbot.online",
+        "X-Title": "Auto Sector AI"
+    }
+
+    payload = {
+        "model": "liquid/lfm-2.5-1.2b-instruct:free",
+        "messages": [
+            {"role": "system", "content": "You are an automobile expert."},
+            {"role": "user", "content": q.query}
+        ]
+    }
+
+    response = requests.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        headers=headers,
+        json=payload,
+        timeout=30
     )
 
-    resp = http.request("GET", url)
-    data = json.loads(resp.data.decode("utf-8"))
+    if response.status_code != 200:
+        return {
+            "answer": f"OpenRouter error {response.status_code}: {response.text}"
+        }
 
-    if "answer_box" in data and "answer" in data["answer_box"]:
-        answer = data["answer_box"]["answer"]
-    elif "organic_results" in data and len(data["organic_results"]) > 0:
-        answer = data["organic_results"][0].get("snippet", "No clear answer found.")
-    else:
-        answer = "No reliable data found."
+    data = response.json()
+    return {"answer": data["choices"][0]["message"]["content"]}
 
-    return {"answer": answer}
